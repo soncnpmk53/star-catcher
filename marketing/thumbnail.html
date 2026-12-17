@@ -12,10 +12,10 @@
 </head>
 <body>
   <!--
-    Sinh thumbnail cho game (KHÔNG thuộc bundle của game, đừng nén vào file zip nộp YouTube).
-    Tham số: ?w=1920&h=1080&title=1&lang=en
-      title=0: bản không chữ.  lang=vi: tiêu đề "Hứng Sao".
-    Mở trong trình duyệt → chuột phải vào ảnh → Save image as…
+    Thumbnail generator for the game (NOT part of the game bundle: do not include it in the zip for YouTube).
+    Parameters: ?w=1920&h=1080&title=1
+      title=0: version without the title text.
+    Open in a browser, then right-click the image and choose "Save image as".
   -->
   <canvas id="c"></canvas>
   <pre id="out"></pre>
@@ -25,7 +25,7 @@
     const W = Math.max(64, Number(q.get('w')) || 1920);
     const H = Math.max(64, Number(q.get('h')) || 1080);
     const withTitle = q.get('title') !== '0';
-    const title = q.get('lang') === 'vi' ? 'Hứng Sao' : 'Star Catcher';
+    const title = 'Star Catcher';
     const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
     const c = document.getElementById('c');
@@ -46,7 +46,7 @@
     }
     const R = rng(2024);
 
-    // ---------- Hình cơ bản ----------
+    // ---------- Basic shapes ----------
     function rr(x, y, w, h, r) {
       r = Math.min(r, w / 2, h / 2);
       g.beginPath();
@@ -108,7 +108,7 @@
       g.fill();
     }
 
-    // ---------- Nhân vật ----------
+    // ---------- Characters ----------
     function cuteStar(x, y, r, kind, rot, mood) {
       const gold = kind === 'gold';
       const cols = gold ? ['#ffffff', '#ffe27a', '#f59a00'] : ['#ffffff', '#c4e8ff', '#3f9ff0'];
@@ -238,9 +238,9 @@
     function jar(x, bottom, w) {
       const h = w * 1.1;
       const bodyTop = -h * 0.82;
-      // hào quang
+      // aura
       glowAt(x, bottom - h * 0.45, w * 1.8, '255,214,120', 0.5);
-      // tia sáng hắt lên
+      // light rays shining upward
       g.save();
       g.translate(x, bottom - h * 0.95);
       g.globalCompositeOperation = 'lighter';
@@ -268,7 +268,7 @@
       g.ellipse(0, 0, w * 0.5, w * 0.07, 0, 0, TAU);
       g.fill();
 
-      // bên trong: ánh sáng + sao
+      // inside: light + stars
       g.save();
       rr(-w / 2, bodyTop, w, -bodyTop, w * 0.26);
       g.clip();
@@ -308,7 +308,7 @@
       g.lineTo(-w * 0.34, -h * 0.3);
       g.stroke();
 
-      // mặt vui
+      // happy face
       const ey = -h * 0.45, ex = w * 0.17, ink = '#2a1d50';
       g.fillStyle = 'rgba(255,110,150,0.6)';
       g.beginPath(); g.ellipse(-w * 0.28, ey + h * 0.11, w * 0.065, w * 0.04, 0, 0, TAU); g.fill();
@@ -345,7 +345,7 @@
       g.fillText(str, x, y, maxW);
     }
 
-    // ---------- Nền ----------
+    // ---------- Background ----------
     const sky = g.createLinearGradient(0, 0, 0, H);
     sky.addColorStop(0, '#0a1033');
     sky.addColorStop(0.45, '#2a1f6e');
@@ -365,7 +365,7 @@
     g.globalAlpha = 1;
     for (let i = 0; i < 14; i++) sparkle(R() * W, R() * H * 0.6, U * (0.006 + R() * 0.01), '255,255,255', 0.8);
 
-    // trăng
+    // moon
     const mr = U * 0.085;
     const mx = portrait ? W * 0.8 : Math.min(W * 0.88, W / 2 + U * 0.72);
     const my = portrait ? H * 0.06 + mr : H * 0.2;
@@ -380,7 +380,7 @@
     circle(mx - mr * 0.3, my + mr * 0.3, mr * 0.14);
     circle(mx + mr * 0.1, my + mr * 0.45, mr * 0.09);
 
-    // sao băng
+    // shooting stars
     for (const [sx, sy, len] of [[0.06, 0.08, 0.3], [0.3, 0.03, 0.16]]) {
       const x0 = sx * W, y0 = sy * H, l = U * len;
       const gr = g.createLinearGradient(x0 + l, y0 + l * 0.4, x0, y0);
@@ -396,7 +396,7 @@
       sparkle(x0 + l, y0 + l * 0.4, U * 0.012, '255,255,255');
     }
 
-    // đồi
+    // hills
     function hill(baseY, amp, color, seed) {
       const HR = rng(seed);
       const ph = HR() * 6, f = TAU / (U * 1.6);
@@ -423,7 +423,7 @@
     }
     const front = hill(H - U * 0.085, U * 0.03, '#150c2b', 5);
     for (let x = U * 0.08; x < W; x += U * (0.22 + R() * 0.25)) {
-      if (Math.abs(x - W / 2) < U * 0.22) continue; // chừa chỗ cho cái lọ
+      if (Math.abs(x - W / 2) < U * 0.22) continue; // leave room for the jar
       const y = front(x) + U * 0.01, hw = U * 0.035, hh = U * 0.03;
       glowAt(x, y - hh * 0.5, hw * 2.4, '255,200,100', 0.4);
       g.fillStyle = '#150c2b';
@@ -438,7 +438,7 @@
       g.fillRect(x + hw * 0.15, y - hh * 0.75, hw * 0.4, hh * 0.4);
     }
 
-    // ---------- Bố cục ----------
+    // ---------- Layout ----------
     const jw = portrait ? U * 0.46 : U * 0.33;
     const jarBottom = H - U * (portrait ? 0.07 : 0.05);
     const jarTop = jarBottom - jw * 1.1;
@@ -448,7 +448,7 @@
       ? { x0: W / 2 - Math.min(W * 0.46, titleSize * 3.4), x1: W / 2 + Math.min(W * 0.46, titleSize * 3.4), y0: titleY - titleSize * 0.75, y1: titleY + titleSize * 0.75 }
       : null;
 
-    // Vật thể "đặt tay": sao vàng lớn đang rơi vào lọ, bom, tim
+    // Hand-placed objects: the big gold star falling into the jar, a bomb, a heart
     const placed = [];
     const hero = { x: W / 2 + jw * 0.05, y: jarTop - jw * 0.42, r: U * 0.075 };
     placed.push(hero);
@@ -460,10 +460,10 @@
       ? { x: W * 0.84, y: H * 0.5, r: U * 0.05 }
       : { x: W / 2 + U * 0.6, y: H * 0.55, r: U * 0.045 };
     placed.push(heartP);
-    // không để vật đặt tay tràn ra ngoài khung
+    // keep hand-placed objects inside the frame
     for (const p of [bombP, heartP]) p.x = Math.min(Math.max(p.x, p.r * 2.4), W - p.r * 2.4);
 
-    // Sao xanh/vàng rải ngẫu nhiên (không đè lên tiêu đề, lọ, trăng, vật khác)
+    // Random blue/gold stars (not overlapping the title, jar, moon or other objects)
     const stars = [];
     const yMin = withTitle ? H * 0.02 : H * 0.03;
     const yMax = jarTop - U * 0.02;
@@ -487,7 +487,7 @@
 
     jar(W / 2, jarBottom, jw);
 
-    // tia lấp lánh quanh miệng lọ + sao vàng lớn đang được hứng
+    // sparkles around the jar mouth + the big gold star being caught
     for (let i = 0; i < 26; i++) {
       const a = Math.PI + R() * Math.PI;
       const d = jw * (0.35 + R() * 0.55);
@@ -501,7 +501,7 @@
     outlined('+5', 0, 0, U * 0.075, '#ffd65c', 900, U * 0.3);
     g.restore();
 
-    // ---------- Tiêu đề ----------
+    // ---------- Title ----------
     if (withTitle) {
       g.save();
       g.shadowColor = 'rgba(255,190,60,0.6)';
@@ -528,7 +528,7 @@
       sparkle(W / 2 + tw / 2 - titleSize * 0.15, titleY + titleSize * 0.3, titleSize * 0.12, '255,230,150');
     }
 
-    // viền tối nhẹ để dồn mắt vào giữa
+    // soft vignette to draw the eye to the center
     const vg = g.createRadialGradient(W / 2, H * 0.55, U * 0.45, W / 2, H * 0.55, Math.hypot(W, H) * 0.62);
     vg.addColorStop(0, 'rgba(5,3,20,0)');
     vg.addColorStop(1, 'rgba(5,3,20,0.45)');

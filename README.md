@@ -1,68 +1,72 @@
-# Hứng Sao (Star Catcher): game cho YouTube Playables
+# Star Catcher
 
-Game HTML5 thuần: không thư viện, không file ảnh hay âm thanh, tổng dung lượng khoảng 50 KB.
-Đồ hoạ được vẽ bằng Canvas (vẽ sẵn vào canvas phụ cho nhanh), âm thanh tổng hợp bằng Web Audio.
+A cozy arcade game for YouTube Playables, written in plain HTML5: no libraries, no image or audio files, about 50 KB in total.
+All art is drawn with Canvas (pre-rendered to offscreen canvases for speed) and all sound is synthesized with Web Audio.
 
-## Chạy thử ở máy
+Play it: https://soncnpmk53.github.io/star-catcher/
+
+## Run locally
 
 ```bash
-cd ~/Desktop/youtube-playable-game
 python3 -m http.server 8080
-# http://localhost:8080          (tiếng Việt)
-# http://localhost:8080/?lang=en (tiếng Anh)
+# open http://localhost:8080
 ```
 
-Chạy ở máy thì SDK của YouTube không làm gì, nên game dùng bản SDK giả: kỷ lục lưu vào localStorage.
-Trong Playables thật, game dùng cloud save của YouTube.
+Outside YouTube the Playables SDK does nothing, so the game uses a stub SDK that keeps the best score in localStorage.
+Inside YouTube it uses the real cloud save.
 
-## Cách chơi
+## How to play
 
-Kéo ngón tay, rê chuột hoặc dùng ← → (A/D) để di chuyển lọ. Space/Enter để bắt đầu.
+Drag, move the mouse, or use ← → (A / D) to move the jar. Tap, click, Space or Enter to start.
 
-| Vật phẩm | Hiệu ứng |
+| Item | Effect |
 |---|---|
-| Sao xanh | +1 điểm |
-| Sao vàng | +5 điểm |
-| Tim (khi thiếu mạng) | +1 mạng |
-| Bom | −1 mạng, mất chuỗi; nổ tung, mọi vật văng ra, dừng 1.2 giây rồi chơi tiếp |
+| Blue star | +1 point |
+| Gold star | +5 points |
+| Heart (only when a life is missing) | +1 life |
+| Bomb | −1 life and the combo resets; it explodes, everything flies away, and play pauses for 1.2 seconds |
 
-Chuỗi (combo): cứ hứng liên tiếp 8 sao thì hệ số tăng thêm 1, tối đa ×5. Để rơi một ngôi sao là mất chuỗi.
+Combo: every 8 stars caught in a row raise the score multiplier by 1, up to ×5. Letting a star fall resets the combo.
 
-## Đối chiếu yêu cầu chứng nhận Playables
+## Playables certification checklist
 
-| Yêu cầu (MUST) | Trạng thái |
+| Requirement (MUST) | Status |
 |---|---|
-| Nạp SDK trước code game | ✅ `index.html` |
-| `firstFrameReady` khi hiện màn hình tải; `gameReady` chỉ khi đã chơi được | ✅ |
-| Cloud save: chờ `loadData` xong mới `saveData`; đọc được save phiên bản cũ | ✅ `parseSave` đọc được cả v1 lẫn v2 |
-| Không lưu tiến trình bằng cách khác | ✅ localStorage chỉ dùng ở bản SDK giả khi chạy ngoài Playables |
-| `sendScore` khớp kỷ lục trong save | ✅ |
-| Âm thanh theo `isAudioEnabled` / `onAudioEnabledChange`; không có nút tắt tiếng riêng | ✅ |
-| `onPause`: dừng vòng lặp, render, âm thanh, input; lưu tiến trình | ✅ |
-| Không dùng Page Visibility API | ✅ |
-| Không dùng `navigator.language` (dùng `getLanguage`) | ✅ |
-| Hỗ trợ tiếng Anh | ✅ (vi + en) |
-| Chơi được ở mọi tỉ lệ màn hình, giữ trạng thái khi đổi kích thước | ✅ đã thử 9:32, 9:16, 1:1, 16:9, 32:9 |
-| Không khoá hướng màn hình | ✅ |
-| Cảm ứng + chuột cho mọi thao tác; không chặn phím Esc | ✅ |
-| Đồ hoạ nét ở mọi mật độ điểm ảnh | ✅ vẽ theo devicePixelRatio (tối đa 3) |
-| Không có link ngoài, lời mời chia sẻ, nút thoát, quảng cáo hay thanh toán ngoài | ✅ |
-| Chỉ dùng đường dẫn tương đối; tên file chỉ gồm chữ, số và `_ - .` | ✅ |
-| Dung lượng: lúc tải đầu < 30 MiB, mỗi file < 30 MiB (nên < 512 KiB) | ✅ ~50 KB |
+| Load the SDK before any game code | ✅ `index.html` |
+| `firstFrameReady` while the loading screen shows; `gameReady` only once the game is interactive | ✅ |
+| Cloud save: await `loadData` before any `saveData`; handle saves from older versions | ✅ `parseSave` reads v1 and v2 |
+| No other mechanism for saving progress | ✅ localStorage is only used by the stub SDK outside Playables |
+| `sendScore` matches the best score in the save | ✅ |
+| Audio follows `isAudioEnabled` / `onAudioEnabledChange`; no global mute button in the game | ✅ |
+| `onPause` stops the loop, rendering, audio and input; progress is saved | ✅ |
+| No Page Visibility API | ✅ |
+| No `navigator.language` | ✅ |
+| English support | ✅ |
+| Playable at every aspect ratio; state kept on resize | ✅ tested at 9:32, 9:16, 1:1, 16:9, 32:9 |
+| No orientation lock | ✅ |
+| Touch and mouse for every interaction; Esc is never blocked | ✅ |
+| Crisp at every pixel density | ✅ rendered at devicePixelRatio (up to 3) |
+| No external links, share prompts, exit button, ads or external payments | ✅ |
+| Relative paths only; file names use only letters, digits and `_ - .` | ✅ |
+| Size: initial load < 30 MiB, each file < 30 MiB (should be < 512 KiB) | ✅ ~50 KB |
 
-## Việc còn phải tự làm
+### Embedding on other sites (itch.io, ...)
 
-- Thử trên điện thoại thật (Android và iOS) và trên Firefox/Safari.
-- Chạy bộ test chính thức (test suite) khi được cấp quyền:
+The SDK reports `IN_PLAYABLES_ENV = true` for any page inside an iframe, but outside YouTube `loadData` never answers.
+The game waits up to 3 seconds; if the SDK has not answered and the embedding page is not YouTube, it switches to the stub SDK.
+
+## Thumbnails
+
+`marketing/thumbnail.html` renders a thumbnail at any size:
+`marketing/thumbnail.html?w=1920&h=1080&title=1` (`title=0` renders the version without the title text).
+Open it in a browser, then right-click the image and choose "Save image as".
+
+When submitting the game, zip only `index.html` and `game.js`, not the `marketing/` folder.
+
+## To do before release
+
+- Test on real phones (Android and iOS) and in Firefox and Safari.
+- Run the official test suite once access is granted:
   https://developers.google.com/youtube/gaming/playables/reference/test_suite_guide
-- Đọc hai trang yêu cầu chưa đối chiếu: Privacy & Data, Trust & Safety.
-- Chuẩn bị cho Developer Portal: thumbnail nhiều tỉ lệ (không chứa logo hay branding), mô tả, thể loại.
-- Lấy link công khai: nén `index.html` và `game.js` thành file zip rồi upload lên itch.io (chọn "played in the browser"), hoặc dùng GitHub Pages.
-
-## Thumbnail
-
-`marketing/thumbnail.html` vẽ thumbnail ở kích thước bất kỳ:
-`marketing/thumbnail.html?w=1920&h=1080&title=1` (`title=0`: bản không chữ, `lang=vi`: tiêu đề "Hứng Sao").
-Mở trong trình duyệt → chuột phải vào ảnh → Save image as…
-
-Khi nộp game cho YouTube, chỉ nén `index.html` và `game.js`, không nén thư mục `marketing/`.
+- Review the Privacy & Data and Trust & Safety requirements.
+- Prepare the Developer Portal listing: thumbnails in several aspect ratios (no logos or branding), description, genre.

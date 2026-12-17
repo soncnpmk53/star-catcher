@@ -1,21 +1,21 @@
 /*
- * Hứng Sao (Star Catcher): game HTML5 cho YouTube Playables.
- * Không dùng thư viện, không tải file ảnh/âm thanh: mọi hình được vẽ bằng Canvas
- * (vẽ sẵn vào canvas phụ để chạy nhanh), âm thanh tổng hợp bằng Web Audio.
+ * Star Catcher: an HTML5 game for YouTube Playables.
+ * No libraries and no image/audio files: all art is drawn with Canvas
+ * (pre-rendered to offscreen canvases for speed) and all sound is synthesized with Web Audio.
  *
- * SDK: firstFrameReady/gameReady, cloud save (loadData → saveData), onPause/onResume
- * (dừng vòng lặp, âm thanh, nhận input), isAudioEnabled/onAudioEnabledChange,
- * getLanguage, sendScore, health.
+ * SDK: firstFrameReady/gameReady, cloud save (loadData -> saveData), onPause/onResume
+ * (stops the loop, audio and input), isAudioEnabled/onAudioEnabledChange,
+ * sendScore, health.
  */
 (() => {
   'use strict';
 
   // ================= SDK =================
-  // Trong Playables dùng SDK thật. Ở máy (SDK không làm gì hoặc không tải được)
-  // dùng bản giả: lưu localStorage, ngôn ngữ lấy từ ?lang=vi|en.
-  // Không ghi đè biến toàn cục `ytgame`.
-  // Lưu ý: SDK báo IN_PLAYABLES_ENV = true với MỌI trang nằm trong iframe (vd. itch.io),
-  // nên khi khởi động còn kiểm tra thêm: SDK không trả lời thì chuyển sang bản giả.
+  // Inside Playables we use the real SDK. Elsewhere (the SDK is a no-op or failed to load)
+  // we use a stub that saves to localStorage.
+  // Never overwrite the global `ytgame`.
+  // Note: the SDK reports IN_PLAYABLES_ENV = true for ANY page inside an iframe (e.g. itch.io),
+  // so boot() also checks: if the SDK never answers, switch to the stub.
   const realSdk = typeof ytgame !== 'undefined' ? ytgame : null;
   let sdk = realSdk && realSdk.IN_PLAYABLES_ENV ? realSdk : createStubSdk();
 
@@ -23,8 +23,6 @@
     const KEY = 'hung-sao-save';
     const noop = () => {};
     const subscribe = () => noop;
-    let lang = 'vi-VN';
-    try { lang = new URLSearchParams(location.search).get('lang') || lang; } catch { /* bỏ qua */ }
     return {
       IN_PLAYABLES_ENV: false,
       game: {
@@ -35,7 +33,7 @@
           catch { return Promise.resolve(''); }
         },
         saveData: (data) => {
-          try { localStorage.setItem(KEY, data); } catch { /* bỏ qua */ }
+          try { localStorage.setItem(KEY, data); } catch { /* ignore */ }
           return Promise.resolve();
         },
       },
@@ -44,7 +42,7 @@
         onResume: subscribe,
         isAudioEnabled: () => true,
         onAudioEnabledChange: subscribe,
-        getLanguage: () => Promise.resolve(lang),
+        getLanguage: () => Promise.resolve('en-US'),
       },
       engagement: { sendScore: () => Promise.resolve() },
       health: { logError: noop, logWarning: noop },
@@ -54,49 +52,30 @@
   window.addEventListener('error', () => sdk.health.logError());
   window.addEventListener('unhandledrejection', () => sdk.health.logError());
 
-  // ================= Ngôn ngữ =================
-  const TEXT = {
-    vi: {
-      title: 'Hứng Sao',
-      hint: 'Kéo ngón tay hoặc dùng ← → để di chuyển lọ',
-      play: 'Chơi',
-      again: 'Chơi lại',
-      best: 'Kỷ lục',
-      score: 'Điểm',
-      over: 'Hết lượt!',
-      newBest: 'Kỷ lục mới!',
-      caught: 'Sao đã hứng',
-      combo: 'Chuỗi',
-      life: 'mạng',
-      tapAny: 'hoặc chạm vào bất kỳ đâu',
-      boom: 'Bùm!',
-      go: 'Tiếp tục!',
-    },
-    en: {
-      title: 'Star Catcher',
-      hint: 'Drag or use ← → to move the jar',
-      play: 'Play',
-      again: 'Play again',
-      best: 'Best',
-      score: 'Score',
-      over: 'Game over!',
-      newBest: 'New best!',
-      caught: 'Stars caught',
-      combo: 'Combo',
-      life: 'life',
-      tapAny: 'or tap anywhere',
-      boom: 'Boom!',
-      go: 'Go!',
-    },
+  // ================= Text =================
+  const t = {
+    title: 'Star Catcher',
+    hint: 'Drag or use ← → to move the jar',
+    play: 'Play',
+    again: 'Play again',
+    best: 'Best',
+    score: 'Score',
+    over: 'Game over!',
+    newBest: 'New best!',
+    caught: 'Stars caught',
+    combo: 'Combo',
+    life: 'life',
+    tapAny: 'or tap anywhere',
+    boom: 'Boom!',
+    go: 'Go!',
   };
-  let t = TEXT.en;
   const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   const fz = (px) => Math.max(13, Math.round(px));
 
-  // ================= Kích thước =================
+  // ================= Layout =================
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  // W,H: màn hình. FX,FW: vùng chơi (giữa màn hình, không quá rộng). S: đơn vị đo.
+  // W,H: screen. FX,FW: play field (centered, never too wide). S: base unit.
   let W = 1, H = 1, dpr = 1, FX = 0, FW = 1, S = 1;
   let itemR = 10, jw = 10, jh = 10, groundY = 0;
   let bg = null;
@@ -120,7 +99,7 @@
   }
   window.addEventListener('resize', resize);
 
-  // ================= Tiện ích vẽ =================
+  // ================= Drawing helpers =================
   function rng(seed) {
     return () => {
       seed = (seed + 0x6d2b79f5) | 0;
@@ -167,7 +146,7 @@
     g.fillRect(0, 0, c * 2, c * 2);
   }
 
-  // Sprite: vẽ một lần vào canvas phụ theo dpr, sau đó chỉ drawImage
+  // Sprite: drawn once to an offscreen canvas at the current dpr, then just drawImage'd
   function makeSprite(size, fn) {
     const c = document.createElement('canvas');
     const px = Math.max(2, Math.ceil(size * dpr));
@@ -188,7 +167,7 @@
     ctx.restore();
   }
 
-  // ================= Nền (vẽ sẵn) =================
+  // ================= Background (pre-rendered) =================
   function buildBackground() {
     bg = bg || document.createElement('canvas');
     bg.width = canvas.width;
@@ -223,7 +202,7 @@
     }
     g.globalAlpha = 1;
 
-    // Trăng
+    // Moon
     const mx = W * 0.84, my = Math.max(H * 0.2, S * 0.3), mr = S * 0.07;
     const mg = g.createRadialGradient(mx, my, mr * 0.8, mx, my, mr * 4);
     mg.addColorStop(0, 'rgba(255,236,190,0.3)');
@@ -240,7 +219,7 @@
     circle(g, mx - mr * 0.3, my + mr * 0.3, mr * 0.14);
     circle(g, mx + mr * 0.1, my + mr * 0.45, mr * 0.09);
 
-    // Đồi phía sau + cây thông
+    // Back hills + pine trees
     const back = hill(g, H - S * 0.2, S * 0.05, '#2b1950', R);
     g.fillStyle = '#2b1950';
     for (let x = R() * S * 0.1; x < W; x += S * (0.06 + R() * 0.12)) {
@@ -253,7 +232,7 @@
       g.fill();
     }
 
-    // Đồi phía trước + nhà sáng đèn
+    // Front hills + lit houses
     const front = hill(g, H - S * 0.085, S * 0.03, '#150c2b', R);
     for (let x = R() * S * 0.3; x < W; x += S * (0.25 + R() * 0.35)) {
       const y = front(x) + S * 0.01, hw = S * 0.035, hh = S * 0.03;
@@ -288,7 +267,7 @@
     return yAt;
   }
 
-  // ================= Sprite nhân vật =================
+  // ================= Character sprites =================
   const SPARK_COLORS = {
     blue: '120,200,255', gold: '255,205,80', pink: '255,110,160',
     red: '255,85,85', white: '255,255,255', green: '120,255,170',
@@ -348,7 +327,7 @@
       g.beginPath();
       g.ellipse(c - r * 0.4, c - r * 0.42, r * 0.22, r * 0.11, -0.7, 0, TAU);
       g.fill();
-      // Mặt cau có
+      // Grumpy face
       g.strokeStyle = '#ff6b6b';
       g.lineCap = 'round';
       g.lineWidth = r * 0.1;
@@ -410,19 +389,19 @@
     g.stroke();
   }
 
-  // Sao lấp lánh ở nền + sao trong lọ (toạ độ chuẩn hoá, cố định)
+  // Twinkling background stars + stars inside the jar (fixed, normalized coordinates)
   const R0 = rng(42);
   const twinkles = Array.from({ length: 22 }, () => ({ x: R0(), y: R0() * 0.6, p: R0() * TAU, s: 0.4 + R0() * 0.6 }));
   const jarSlots = Array.from({ length: 16 }, () => ({ x: (R0() - 0.5) * 0.6, y: 0.2 + R0() * 0.6, p: R0() * TAU }));
 
-  // ================= Trạng thái =================
+  // ================= State =================
   let state = 'loading'; // loading | menu | playing | gameover
   let paused = false;
   let score = 0, lives = 3, elapsed = 0, spawnT = 0, overT = 0, clock = 0;
   let combo = 0, roundCaught = 0, newBest = false;
   let flash = 0, shake = 0, menuSpawnT = 0, shootT = 3, musicT = 0, beat = 0;
   let items = [], particles = [], texts = [];
-  // Trúng bom: nổ, mọi thứ văng ra (debris), sóng xung kích (rings), dừng STUN giây
+  // Bomb hit: explosion, everything flies away (debris), shockwaves (rings), pause for STUN seconds
   const STUN = 1.2;
   let stunT = 0, debris = [], rings = [];
   let shooting = null;
@@ -432,7 +411,7 @@
 
   // ================= Cloud save =================
   let save = { v: 2, best: 0, plays: 0 };
-  let saveLoaded = false; // saveData chỉ được gọi sau khi loadData thành công
+  let saveLoaded = false; // saveData is only called after loadData succeeded
 
   function parseSave(raw) {
     const fallback = { v: 2, best: 0, plays: 0 };
@@ -440,7 +419,7 @@
     try {
       const o = JSON.parse(raw);
       if (!o || typeof o !== 'object') return fallback;
-      // Đọc được cả save của bản cũ (v1): trường thiếu/sai dùng mặc định
+      // Also reads saves from older versions (v1): missing/invalid fields fall back to defaults
       return {
         v: 2,
         best: Number.isFinite(o.best) ? Math.max(0, Math.floor(o.best)) : 0,
@@ -457,7 +436,7 @@
     sdk.game.saveData(JSON.stringify(save)).catch(() => sdk.health.logWarning());
   }
 
-  // ================= Âm thanh =================
+  // ================= Audio =================
   let audioOn = sdk.system.isAudioEnabled();
   let actx = null;
 
@@ -484,7 +463,7 @@
     osc.stop(now + dur + 0.02);
   }
 
-  // Tiếng nổ: nhiễu trắng qua bộ lọc thông thấp + tiếng trầm
+  // Explosion: white noise through a low-pass filter + a low thump
   let noiseBuf = null;
   function boomSound() {
     if (!audioOn || paused || !actx) return;
@@ -510,7 +489,7 @@
     tone(160, 0.3, 'square', 0.05, -100);
   }
 
-  // Nhạc nền nhẹ (ngũ cung), chỉ khi đang chơi
+  // Gentle pentatonic background music, only while playing
   const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
   const MELODY = [0, 2, 4, 2, 3, 1, 4, 5, 4, 2, 3, 1, 0, 2, 1, 0];
   function musicStep(dt) {
@@ -528,7 +507,7 @@
     if (enabled && !paused) actx.resume(); else actx.suspend();
   });
 
-  // ================= Tạm dừng / tiếp tục =================
+  // ================= Pause / resume =================
   sdk.system.onPause(() => {
     paused = true;
     keys.left = keys.right = false;
@@ -542,7 +521,7 @@
     startLoop();
   });
 
-  // ================= Điều khiển =================
+  // ================= Input =================
   function aimAt(clientX) {
     const half = jw / 2 / FW;
     jar.target = clamp((clientX - FX) / FW, half, 1 - half);
@@ -569,14 +548,14 @@
     if (LEFT.includes(e.key)) keys.left = true;
     else if (RIGHT.includes(e.key)) keys.right = true;
     else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onPress(); }
-    // Không chặn phím Esc (yêu cầu của Playables)
+    // Never block the Esc key (Playables requirement)
   });
   window.addEventListener('keyup', (e) => {
     if (LEFT.includes(e.key)) keys.left = false;
     else if (RIGHT.includes(e.key)) keys.right = false;
   });
 
-  // ================= Luật chơi =================
+  // ================= Rules =================
   function startGame() {
     state = 'playing';
     score = 0;
@@ -604,7 +583,7 @@
     if (score > save.best) {
       save.best = score;
       newBest = true;
-      // Điểm gửi lên phải khớp kỷ lục trong cloud save
+      // The score sent must match the best score in the cloud save
       sdk.engagement.sendScore({ value: save.best }).catch(() => sdk.health.logWarning());
       confetti();
       [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.1, 0, i * 0.12));
@@ -632,7 +611,7 @@
       type,
       nx: margin + Math.random() * (1 - margin * 2),
       ny: -itemR / H,
-      vy: (0.3 + Math.random() * 0.12) * speedUp, // phần chiều cao màn hình / giây
+      vy: (0.3 + Math.random() * 0.12) * speedUp, // fraction of screen height per second
       p: Math.random() * TAU,
       decor: !!decorOnly,
     });
@@ -665,7 +644,7 @@
     texts.push({ x, y, str, color, size, life: 0.9 });
   }
 
-  // ================= Cập nhật =================
+  // ================= Update =================
   function update(dt) {
     clock += dt;
     flash = Math.max(0, flash - dt * 2);
@@ -677,7 +656,7 @@
     if (jar.blink < -0.12) jar.blink = 2 + Math.random() * 3;
     if (state === 'gameover') overT += dt;
 
-    // Sao băng
+    // Shooting star
     shootT -= dt;
     if (shootT <= 0) {
       shootT = 4 + Math.random() * 5;
@@ -690,10 +669,10 @@
       if (shooting.life <= 0) shooting = null;
     }
 
-    // Lọ
+    // Jar
     const prevX = jar.nx;
     if (state === 'playing') {
-      if (stunT <= 0) { // đang choáng thì lọ đứng yên
+      if (stunT <= 0) { // the jar can't move while stunned
         const half = jw / 2 / FW;
         if (keys.left) jar.target -= 1.1 * dt;
         if (keys.right) jar.target += 1.1 * dt;
@@ -706,7 +685,7 @@
     const vel = dt > 0 ? ((jar.nx - prevX) * FW) / dt : 0;
     jar.tilt += (clamp(vel / (S * 8), -0.22, 0.22) - jar.tilt) * Math.min(1, dt * 10);
 
-    // Đồ rơi
+    // Falling items
     if (state === 'playing' && stunT > 0) {
       stunT -= dt;
       if (stunT <= 0) {
@@ -745,7 +724,7 @@
       if (caught) {
         items.splice(i, 1);
         collect(it, x, y);
-        if (state !== 'playing' || stunT > 0) break; // trúng bom: items đã bị xoá
+        if (state !== 'playing' || stunT > 0) break; // bomb hit: items were cleared
       } else if (y - itemR > groundY) {
         items.splice(i, 1);
         if (it.decor || state !== 'playing') continue;
@@ -795,7 +774,7 @@
       lives -= 1;
       combo = 0;
       explode(x, y);
-      stunT = STUN; // hết thời gian choáng mới chơi tiếp (hoặc hết lượt)
+      stunT = STUN; // play resumes (or the game ends) when the stun is over
       return;
     }
     jar.squash = 0.14;
@@ -836,7 +815,7 @@
     rings.push({ x, y, life: 0.55, max: 0.55, reach: S * 0.55 });
     rings.push({ x, y, life: 0.8, max: 0.8, reach: S * 0.9 });
 
-    // Mọi vật đang rơi bị thổi văng ra xa vụ nổ
+    // Blow every falling item away from the blast
     for (const it of items) {
       const ix = FX + it.nx * FW, iy = it.ny * H;
       const dx = ix - x, dy = iy - y;
@@ -850,7 +829,7 @@
     }
     items = [];
 
-    // Sao trong lọ bắn tung toé ra ngoài
+    // Stars burst out of the jar
     const jx = jxNow();
     const n = Math.min(14, 4 + Math.ceil(roundCaught / 3));
     for (let i = 0; i < n; i++) {
@@ -865,7 +844,7 @@
     boomSound();
   }
 
-  // ================= Vẽ =================
+  // ================= Draw =================
   function draw() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (shake > 0) {
@@ -874,7 +853,7 @@
     }
     ctx.drawImage(bg, -20, -20, W + 40, H + 40);
 
-    // Sao lấp lánh
+    // Twinkling stars
     for (const s of twinkles) {
       const a = 0.5 + 0.5 * Math.sin(clock * 2 + s.p);
       blit(SPR.spark.white, s.x * W, s.y * H, s.s * (0.5 + 0.5 * a), 0, a);
@@ -912,7 +891,7 @@
       blit(d.spr, d.x, d.y, d.scale, d.rot, clamp(d.life / 0.4, 0, 1));
     }
 
-    // Vòng đếm ngược trên đầu lọ khi đang choáng (còn mạng)
+    // Countdown ring above the jar while stunned (if lives remain)
     if (state === 'playing' && stunT > 0 && lives > 0) {
       const cx = jxNow(), cy = groundY - jh * 1.35, r = Math.max(10, S * 0.032);
       ctx.lineCap = 'round';
@@ -947,7 +926,7 @@
       const size = fz(S * 0.055 * tx.size);
       ctx.font = `900 ${size}px ${FONT}`;
       const half = ctx.measureText(tx.str).width / 2 + size * 0.3;
-      const x = half * 2 < FW ? clamp(tx.x, FX + half, FX + FW - half) : W / 2; // không để chữ tràn mép
+      const x = half * 2 < FW ? clamp(tx.x, FX + half, FX + FW - half) : W / 2; // keep text inside the screen
       outlined(tx.str, x, tx.y, size, tx.color, '900');
     }
     ctx.globalAlpha = 1;
@@ -970,7 +949,7 @@
       const x = FX + it.nx * FW, y = it.ny * H;
       const wob = Math.sin(clock * 4 + it.p) * 0.25;
       if (it.type !== 'bomb') {
-        // vệt sáng phía sau
+        // light trail
         const tl = itemR * 3 * Math.min(1.6, it.vy * 2.5);
         const col = it.type === 'gold' ? '255,210,90' : it.type === 'heart' ? '255,120,170' : '150,210,255';
         const gr = ctx.createLinearGradient(x, y, x, y - tl);
@@ -992,7 +971,7 @@
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(sw);
-        // ngòi nổ
+        // fuse
         const r = itemR * 0.95;
         ctx.strokeStyle = '#d9a066';
         ctx.lineWidth = Math.max(1.5, r * 0.12);
@@ -1017,7 +996,7 @@
     const level = clamp(roundCaught / 40, 0, 1);
     const lit = state === 'playing' || state === 'gameover' ? level : 0.35;
 
-    // Ánh sáng hắt xuống đất
+    // Glow on the ground
     const gg = ctx.createRadialGradient(x, groundY, 0, x, groundY, w * (1.1 + lit));
     gg.addColorStop(0, `rgba(255,214,120,${0.18 + 0.35 * lit})`);
     gg.addColorStop(1, 'rgba(255,214,120,0)');
@@ -1031,14 +1010,14 @@
     ctx.rotate(jar.tilt + (jar.hurt > 0 ? Math.sin(clock * 40) * 0.06 : 0));
     ctx.scale(1 + jar.squash, 1 - jar.squash);
 
-    // bóng
+    // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
     ctx.ellipse(0, 0, w * 0.48, w * 0.07, 0, 0, TAU);
     ctx.fill();
 
     const bodyTop = -h * 0.82;
-    // ánh sáng trong lọ
+    // light inside the jar
     ctx.save();
     rr(ctx, -w / 2, bodyTop, w, -bodyTop, w * 0.26);
     ctx.clip();
@@ -1056,25 +1035,25 @@
     }
     ctx.restore();
 
-    // thân thuỷ tinh
+    // glass body
     rr(ctx, -w / 2, bodyTop, w, -bodyTop, w * 0.26);
     ctx.fillStyle = 'rgba(190,225,255,0.12)';
     ctx.fill();
     ctx.lineWidth = Math.max(2, w * 0.035);
     ctx.strokeStyle = 'rgba(225,240,255,0.85)';
     ctx.stroke();
-    // cổ lọ
+    // neck
     rr(ctx, -w * 0.33, -h * 0.94, w * 0.66, h * 0.15, w * 0.06);
     ctx.fillStyle = 'rgba(190,225,255,0.2)';
     ctx.fill();
     ctx.stroke();
-    // vành
+    // rim
     rr(ctx, -w * 0.4, -h * 0.97, w * 0.8, h * 0.07, w * 0.04);
     ctx.fillStyle = '#ffb35c';
     ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.fillRect(-w * 0.36, -h * 0.965, w * 0.72, h * 0.018);
-    // vệt bóng
+    // highlight
     ctx.strokeStyle = 'rgba(255,255,255,0.55)';
     ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(2, w * 0.05);
@@ -1088,7 +1067,7 @@
     ctx.lineTo(-w * 0.34, -h * 0.17);
     ctx.stroke();
 
-    // mặt
+    // face
     const ey = -h * 0.45, ex = w * 0.17, ink = '#1d2550';
     ctx.fillStyle = 'rgba(255,120,160,0.5)';
     ctx.beginPath(); ctx.ellipse(-w * 0.27, ey + h * 0.11, w * 0.06, w * 0.035, 0, 0, TAU); ctx.fill();
@@ -1141,7 +1120,7 @@
     ctx.restore();
   }
 
-  // ---------- Giao diện ----------
+  // ---------- UI ----------
   function outlined(str, x, y, size, color, weight = '800', align = 'center') {
     ctx.font = `${weight} ${size}px ${FONT}`;
     ctx.textAlign = align;
@@ -1209,7 +1188,7 @@
     const ph = Math.max(36, S * 0.085);
     const left = FX + pad, right = FX + FW - pad;
 
-    // Điểm
+    // Score
     ctx.font = `900 ${fz(ph * 0.55)}px ${FONT}`;
     const sw = ctx.measureText(String(score)).width;
     const pw = ph * 1.1 + sw + ph * 0.4;
@@ -1217,7 +1196,7 @@
     ctx.drawImage(SPR.gold, left + ph * 0.55 - ph * 0.55, pad + ph / 2 - ph * 0.55, ph * 1.1, ph * 1.1);
     label(String(score), left + ph * 1.1, pad + ph / 2 + 1, fz(ph * 0.55), '#ffffff', '900', 'left');
 
-    // Mạng
+    // Lives
     const hs = ph * 0.82, gap = ph * 0.08;
     const hwid = hs * 3 + gap * 2 + ph * 0.4;
     pill(right - hwid, pad, hwid, ph, 'rgba(12,8,40,0.55)', 'rgba(190,170,255,0.35)');
@@ -1226,7 +1205,7 @@
       blit(SPR.heart, hx, pad + ph / 2, hs / (itemR * 2.3), 0, i < lives ? 1 : 0.2);
     }
 
-    // Chuỗi
+    // Combo
     const m = mult();
     if (combo >= 3) {
       const cy = pad + ph + ph * 0.45;
@@ -1258,7 +1237,7 @@
       topY = pad + ph + pad * 0.5;
     }
 
-    // Bố cục dọc tự co theo khoảng trống giữa đỉnh màn hình và cái lọ
+    // Vertical layout scales to fit the space between the top of the screen and the jar
     const bottomY = groundY - jh * 1.1;
     const gap = S * 0.04;
     const tsN = S * 0.14, hsN = S * 0.04, phN = Math.max(80, S * 0.18), bhN = Math.max(48, S * 0.12), ssN = S * 0.032;
@@ -1267,7 +1246,7 @@
     const k = clamp(avail / total, 0.55, 1);
     let y = topY + Math.max(0, avail - total * k) * 0.4;
 
-    // Tiêu đề
+    // Title
     const ts = fz(tsN * k);
     const ty = y + ts / 2;
     ctx.font = `900 ${ts}px ${FONT}`;
@@ -1284,7 +1263,7 @@
     tg.addColorStop(1, '#ff9a1f');
     ctx.fillStyle = tg;
     ctx.fillText(t.title, cx, bobY, FW * 0.92);
-    // Sao trang trí hai bên, chỉ khi còn chỗ
+    // Decorative stars on both sides, only if there is room
     const half = Math.min(ctx.measureText(t.title).width, FW * 0.92) / 2;
     const off = half + ts * 0.55;
     if (off + ts * 0.4 < FW / 2) {
@@ -1297,7 +1276,7 @@
     label(t.hint, cx, y + hs / 2, hs, '#d6d0ff', '600');
     y += hsN * k + gap * k;
 
-    // Chú thích các vật phẩm
+    // Item legend
     const pw = Math.min(FW * 0.92, S * 0.95);
     const ph = phN * k;
     const py = y + ph / 2;
@@ -1355,7 +1334,7 @@
     ctx.globalAlpha = 1;
   }
 
-  // ================= Vòng lặp =================
+  // ================= Loop =================
   let rafId = null;
   let last = 0;
 
@@ -1377,17 +1356,17 @@
     rafId = null;
   }
 
-  // ================= Khởi động =================
+  // ================= Boot =================
   resize();
   draw();
-  sdk.game.firstFrameReady(); // màn hình tải (sao + vòng xoay) đã hiện
+  sdk.game.firstFrameReady(); // the loading screen (star + spinner) is showing
   startLoop();
 
   const TIMEOUT = 'timeout';
   const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(TIMEOUT), ms))]);
   const safe = (fn) => { try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); } };
 
-  // Save có thể về muộn (sau khi đã chơi vài ván): gộp, giữ số lớn hơn
+  // The save may arrive late (after a few rounds): merge, keeping the larger values
   function applySave(raw) {
     const loaded = parseSave(raw);
     save = { v: 2, best: Math.max(save.best, loaded.best), plays: Math.max(save.plays, loaded.plays) };
@@ -1395,7 +1374,7 @@
     if (save.best !== loaded.best || save.plays !== loaded.plays) persist();
   }
 
-  // Trang chứa iframe có phải YouTube/Google không (không biết thì coi như không phải)
+  // Is the page embedding us YouTube/Google? (unknown counts as no)
   function embeddedOutsideYouTube() {
     try {
       const ao = location.ancestorOrigins;
@@ -1404,25 +1383,23 @@
           /(^|\.)(youtube\.com|youtube-nocookie\.com|google\.com|googleusercontent\.com|usercontent\.goog|ytimg\.com)$/
             .test(new URL(o).hostname));
       }
-    } catch { /* bỏ qua */ }
+    } catch { /* ignore */ }
     return true;
   }
 
   async function boot() {
     const saveP = safe(() => sdk.game.loadData())
-      .then(applySave, () => { sdk.health.logWarning(); }); // lỗi: vẫn chơi, không lưu
+      .then(applySave, () => { sdk.health.logWarning(); }); // on error: still playable, just no saving
     const r = await within(saveP, 3000);
     if (r === TIMEOUT && sdk === realSdk && embeddedOutsideYouTube()) {
-      // Bị nhúng ở trang khác (itch.io…): SDK thật sẽ không bao giờ trả lời
+      // Embedded on another site (itch.io, ...): the real SDK will never answer
       sdk = createStubSdk();
       audioOn = sdk.system.isAudioEnabled();
       await safe(() => sdk.game.loadData()).then(applySave, () => {});
     }
-    const lang = await within(safe(() => sdk.system.getLanguage()), 1500).catch(() => TIMEOUT);
-    if (lang !== TIMEOUT) t = String(lang).toLowerCase().startsWith('vi') ? TEXT.vi : TEXT.en;
     document.title = t.title;
     state = 'menu';
-    sdk.game.gameReady(); // chỉ gọi khi người chơi đã tương tác được
+    sdk.game.gameReady(); // only once the player can interact
   }
   boot();
 })();
