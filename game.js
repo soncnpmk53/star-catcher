@@ -14,8 +14,10 @@
   // Trong Playables dùng SDK thật. Ở máy (SDK không làm gì hoặc không tải được)
   // dùng bản giả: lưu localStorage, ngôn ngữ lấy từ ?lang=vi|en.
   // Không ghi đè biến toàn cục `ytgame`.
+  // Lưu ý: SDK báo IN_PLAYABLES_ENV = true với MỌI trang nằm trong iframe (vd. itch.io),
+  // nên khi khởi động còn kiểm tra thêm: SDK không trả lời thì chuyển sang bản giả.
   const realSdk = typeof ytgame !== 'undefined' ? ytgame : null;
-  const sdk = realSdk && realSdk.IN_PLAYABLES_ENV ? realSdk : createStubSdk();
+  let sdk = realSdk && realSdk.IN_PLAYABLES_ENV ? realSdk : createStubSdk();
 
   function createStubSdk() {
     const KEY = 'hung-sao-save';
@@ -1381,16 +1383,46 @@
   sdk.game.firstFrameReady(); // màn hình tải (sao + vòng xoay) đã hiện
   startLoop();
 
-  const loadSave = sdk.game.loadData()
-    .then((raw) => { save = parseSave(raw); saveLoaded = true; })
-    .catch(() => sdk.health.logWarning()); // không tải được: vẫn chơi, không lưu
-  const loadLang = sdk.system.getLanguage()
-    .then((lang) => { t = String(lang).toLowerCase().startsWith('vi') ? TEXT.vi : TEXT.en; })
-    .catch(() => {});
+  const TIMEOUT = 'timeout';
+  const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(TIMEOUT), ms))]);
+  const safe = (fn) => { try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); } };
 
-  Promise.all([loadSave, loadLang]).then(() => {
+  // Save có thể về muộn (sau khi đã chơi vài ván): gộp, giữ số lớn hơn
+  function applySave(raw) {
+    const loaded = parseSave(raw);
+    save = { v: 2, best: Math.max(save.best, loaded.best), plays: Math.max(save.plays, loaded.plays) };
+    saveLoaded = true;
+    if (save.best !== loaded.best || save.plays !== loaded.plays) persist();
+  }
+
+  // Trang chứa iframe có phải YouTube/Google không (không biết thì coi như không phải)
+  function embeddedOutsideYouTube() {
+    try {
+      const ao = location.ancestorOrigins;
+      if (ao && ao.length) {
+        return !Array.from(ao).some((o) =>
+          /(^|\.)(youtube\.com|youtube-nocookie\.com|google\.com|googleusercontent\.com|usercontent\.goog|ytimg\.com)$/
+            .test(new URL(o).hostname));
+      }
+    } catch { /* bỏ qua */ }
+    return true;
+  }
+
+  async function boot() {
+    const saveP = safe(() => sdk.game.loadData())
+      .then(applySave, () => { sdk.health.logWarning(); }); // lỗi: vẫn chơi, không lưu
+    const r = await within(saveP, 3000);
+    if (r === TIMEOUT && sdk === realSdk && embeddedOutsideYouTube()) {
+      // Bị nhúng ở trang khác (itch.io…): SDK thật sẽ không bao giờ trả lời
+      sdk = createStubSdk();
+      audioOn = sdk.system.isAudioEnabled();
+      await safe(() => sdk.game.loadData()).then(applySave, () => {});
+    }
+    const lang = await within(safe(() => sdk.system.getLanguage()), 1500).catch(() => TIMEOUT);
+    if (lang !== TIMEOUT) t = String(lang).toLowerCase().startsWith('vi') ? TEXT.vi : TEXT.en;
     document.title = t.title;
     state = 'menu';
     sdk.game.gameReady(); // chỉ gọi khi người chơi đã tương tác được
-  });
+  }
+  boot();
 })();
