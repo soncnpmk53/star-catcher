@@ -1,6 +1,6 @@
 # Hứng Sao (Star Catcher): game cho YouTube Playables
 
-Game HTML5 thuần: không thư viện, không file ảnh hay âm thanh, tổng dung lượng khoảng 46 KB.
+Game HTML5 thuần: không thư viện, không file ảnh hay âm thanh, tổng dung lượng khoảng 50 KB.
 Đồ hoạ được vẽ bằng Canvas (vẽ sẵn vào canvas phụ cho nhanh), âm thanh tổng hợp bằng Web Audio.
 
 ## Chạy thử ở máy
@@ -24,7 +24,7 @@ Kéo ngón tay, rê chuột hoặc dùng ← → (A/D) để di chuyển lọ. S
 | Sao xanh | +1 điểm |
 | Sao vàng | +5 điểm |
 | Tim (khi thiếu mạng) | +1 mạng |
-| Bom | −1 mạng, mất chuỗi |
+| Bom | −1 mạng, mất chuỗi; nổ tung, mọi vật văng ra, dừng 1.2 giây rồi chơi tiếp |
 
 Chuỗi (combo): cứ hứng liên tiếp 8 sao thì hệ số tăng thêm 1, tối đa ×5. Để rơi một ngôi sao là mất chuỗi.
 
@@ -48,7 +48,7 @@ Chuỗi (combo): cứ hứng liên tiếp 8 sao thì hệ số tăng thêm 1, t�
 | Đồ hoạ nét ở mọi mật độ điểm ảnh | ✅ vẽ theo devicePixelRatio (tối đa 3) |
 | Không có link ngoài, lời mời chia sẻ, nút thoát, quảng cáo hay thanh toán ngoài | ✅ |
 | Chỉ dùng đường dẫn tương đối; tên file chỉ gồm chữ, số và `_ - .` | ✅ |
-| Dung lượng: lúc tải đầu < 30 MiB, mỗi file < 30 MiB (nên < 512 KiB) | ✅ ~46 KB |
+| Dung lượng: lúc tải đầu < 30 MiB, mỗi file < 30 MiB (nên < 512 KiB) | ✅ ~50 KB |
 
 ## Việc còn phải tự làm
 

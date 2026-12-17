@@ -67,6 +67,8 @@
       combo: 'Chuỗi',
       life: 'mạng',
       tapAny: 'hoặc chạm vào bất kỳ đâu',
+      boom: 'Bùm!',
+      go: 'Tiếp tục!',
     },
     en: {
       title: 'Star Catcher',
@@ -81,6 +83,8 @@
       combo: 'Combo',
       life: 'life',
       tapAny: 'or tap anywhere',
+      boom: 'Boom!',
+      go: 'Go!',
     },
   };
   let t = TEXT.en;
@@ -416,6 +420,9 @@
   let combo = 0, roundCaught = 0, newBest = false;
   let flash = 0, shake = 0, menuSpawnT = 0, shootT = 3, musicT = 0, beat = 0;
   let items = [], particles = [], texts = [];
+  // Trúng bom: nổ, mọi thứ văng ra (debris), sóng xung kích (rings), dừng STUN giây
+  const STUN = 1.2;
+  let stunT = 0, debris = [], rings = [];
   let shooting = null;
   const jar = { nx: 0.5, target: 0.5, tilt: 0, squash: 0, happy: 0, hurt: 0, blink: 3, lastX: 0 };
   const keys = { left: false, right: false };
@@ -473,6 +480,32 @@
     osc.connect(gain).connect(actx.destination);
     osc.start(now);
     osc.stop(now + dur + 0.02);
+  }
+
+  // Tiếng nổ: nhiễu trắng qua bộ lọc thông thấp + tiếng trầm
+  let noiseBuf = null;
+  function boomSound() {
+    if (!audioOn || paused || !actx) return;
+    if (actx.state === 'suspended') actx.resume();
+    if (!noiseBuf) {
+      const len = Math.floor(actx.sampleRate * 0.8);
+      noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    }
+    const now = actx.currentTime;
+    const src = actx.createBufferSource();
+    src.buffer = noiseBuf;
+    const lp = actx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2000, now);
+    lp.frequency.exponentialRampToValueAtTime(120, now + 0.7);
+    const g = actx.createGain();
+    g.gain.value = 0.35;
+    src.connect(lp).connect(g).connect(actx.destination);
+    src.start(now);
+    tone(80, 0.6, 'sine', 0.16, -40);
+    tone(160, 0.3, 'square', 0.05, -100);
   }
 
   // Nhạc nền nhẹ (ngũ cung), chỉ khi đang chơi
@@ -554,6 +587,9 @@
     beat = 0;
     items = [];
     texts = [];
+    debris = [];
+    rings = [];
+    stunT = 0;
     newBest = false;
     tone(523, 0.12, 'triangle', 0.1);
     tone(784, 0.18, 'triangle', 0.1, 0, 0.1);
@@ -655,11 +691,13 @@
     // Lọ
     const prevX = jar.nx;
     if (state === 'playing') {
-      const half = jw / 2 / FW;
-      if (keys.left) jar.target -= 1.1 * dt;
-      if (keys.right) jar.target += 1.1 * dt;
-      jar.target = clamp(jar.target, half, 1 - half);
-      jar.nx += (jar.target - jar.nx) * Math.min(1, dt * 16);
+      if (stunT <= 0) { // đang choáng thì lọ đứng yên
+        const half = jw / 2 / FW;
+        if (keys.left) jar.target -= 1.1 * dt;
+        if (keys.right) jar.target += 1.1 * dt;
+        jar.target = clamp(jar.target, half, 1 - half);
+        jar.nx += (jar.target - jar.nx) * Math.min(1, dt * 16);
+      }
     } else {
       jar.nx += (0.5 - jar.nx) * Math.min(1, dt * 4);
     }
@@ -667,7 +705,20 @@
     jar.tilt += (clamp(vel / (S * 8), -0.22, 0.22) - jar.tilt) * Math.min(1, dt * 10);
 
     // Đồ rơi
-    if (state === 'playing') {
+    if (state === 'playing' && stunT > 0) {
+      stunT -= dt;
+      if (stunT <= 0) {
+        stunT = 0;
+        if (lives <= 0) {
+          endGame();
+        } else {
+          spawnT = 0.4;
+          floatText(jxNow(), groundY - jh * 1.5, t.go, '#7dffb0', 1.3);
+          tone(784, 0.12, 'triangle', 0.08);
+          tone(1047, 0.18, 'triangle', 0.08, 0, 0.1);
+        }
+      }
+    } else if (state === 'playing') {
       elapsed += dt;
       musicStep(dt);
       spawnT -= dt;
@@ -692,7 +743,7 @@
       if (caught) {
         items.splice(i, 1);
         collect(it, x, y);
-        if (state !== 'playing') break;
+        if (state !== 'playing' || stunT > 0) break; // trúng bom: items đã bị xoá
       } else if (y - itemR > groundY) {
         items.splice(i, 1);
         if (it.decor || state !== 'playing') continue;
@@ -715,6 +766,20 @@
       p.vy += S * 1.4 * p.g * dt;
       p.vx *= Math.pow(0.4, dt);
     }
+    for (let i = debris.length - 1; i >= 0; i--) {
+      const d = debris[i];
+      d.life -= dt;
+      if (d.life <= 0) { debris.splice(i, 1); continue; }
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vy += S * 2.2 * dt;
+      d.vx *= Math.pow(0.5, dt);
+      d.rot += d.vr * dt;
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      rings[i].life -= dt;
+      if (rings[i].life <= 0) rings.splice(i, 1);
+    }
     for (let i = texts.length - 1; i >= 0; i--) {
       const tx = texts[i];
       tx.life -= dt;
@@ -727,14 +792,8 @@
     if (it.type === 'bomb') {
       lives -= 1;
       combo = 0;
-      shake = 0.35;
-      flash = 1;
-      jar.hurt = 0.7;
-      jar.squash = -0.15;
-      burst(x, y, 'red', 22, 1.2);
-      tone(130, 0.4, 'square', 0.08, -80);
-      tone(70, 0.5, 'sine', 0.12, -20);
-      if (lives <= 0) endGame();
+      explode(x, y);
+      stunT = STUN; // hết thời gian choáng mới chơi tiếp (hoặc hết lượt)
       return;
     }
     jar.squash = 0.14;
@@ -763,6 +822,46 @@
     }
   }
   const jxNow = () => FX + jar.nx * FW;
+
+  function explode(x, y) {
+    shake = 0.6;
+    flash = 1;
+    jar.hurt = STUN + 0.2;
+    jar.squash = -0.2;
+    burst(x, y, 'red', 30, 1.7);
+    burst(x, y, 'gold', 22, 1.4);
+    burst(x, y, 'white', 12, 1.0);
+    rings.push({ x, y, life: 0.55, max: 0.55, reach: S * 0.55 });
+    rings.push({ x, y, life: 0.8, max: 0.8, reach: S * 0.9 });
+
+    // Mọi vật đang rơi bị thổi văng ra xa vụ nổ
+    for (const it of items) {
+      const ix = FX + it.nx * FW, iy = it.ny * H;
+      const dx = ix - x, dy = iy - y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const sp = S * (1.3 + Math.random() * 0.9);
+      debris.push({
+        spr: SPR[it.type], x: ix, y: iy,
+        vx: (dx / dist) * sp, vy: (dy / dist) * sp - S * 0.7,
+        rot: 0, vr: (Math.random() - 0.5) * 16, life: STUN, scale: 1,
+      });
+    }
+    items = [];
+
+    // Sao trong lọ bắn tung toé ra ngoài
+    const jx = jxNow();
+    const n = Math.min(14, 4 + Math.ceil(roundCaught / 3));
+    for (let i = 0; i < n; i++) {
+      debris.push({
+        spr: i % 3 === 0 ? SPR.gold : SPR.star,
+        x: jx + (Math.random() - 0.5) * jw * 0.5, y: groundY - jh * 0.7,
+        vx: (Math.random() - 0.5) * S * 1.8, vy: -S * (1.1 + Math.random() * 0.9),
+        rot: 0, vr: (Math.random() - 0.5) * 14, life: STUN, scale: 0.55 + Math.random() * 0.3,
+      });
+    }
+    floatText(x, y - S * 0.08, t.boom, '#ff9a5c', 1.7);
+    boomSound();
+  }
 
   // ================= Vẽ =================
   function draw() {
@@ -807,8 +906,35 @@
     drawItems();
     drawJar();
 
+    for (const d of debris) {
+      blit(d.spr, d.x, d.y, d.scale, d.rot, clamp(d.life / 0.4, 0, 1));
+    }
+
+    // Vòng đếm ngược trên đầu lọ khi đang choáng (còn mạng)
+    if (state === 'playing' && stunT > 0 && lives > 0) {
+      const cx = jxNow(), cy = groundY - jh * 1.35, r = Math.max(10, S * 0.032);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(3, S * 0.01);
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffd65c';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + TAU * (stunT / STUN));
+      ctx.stroke();
+    }
+
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    for (const rg of rings) {
+      const k = 1 - rg.life / rg.max;
+      ctx.strokeStyle = `rgba(255,190,110,${(1 - k) * 0.8})`;
+      ctx.lineWidth = Math.max(2, S * 0.025 * (1 - k));
+      ctx.beginPath();
+      ctx.arc(rg.x, rg.y, itemR + rg.reach * (1 - Math.pow(1 - k, 3)), 0, TAU);
+      ctx.stroke();
+    }
     for (const p of particles) {
       blit(SPR.spark[p.c], p.x, p.y, p.s, 0, clamp(p.life / (p.max * 0.6), 0, 1));
     }
@@ -816,7 +942,11 @@
 
     for (const tx of texts) {
       ctx.globalAlpha = clamp(tx.life / 0.4, 0, 1);
-      outlined(tx.str, tx.x, tx.y, fz(S * 0.055 * tx.size), tx.color, '900');
+      const size = fz(S * 0.055 * tx.size);
+      ctx.font = `900 ${size}px ${FONT}`;
+      const half = ctx.measureText(tx.str).width / 2 + size * 0.3;
+      const x = half * 2 < FW ? clamp(tx.x, FX + half, FX + FW - half) : W / 2; // không để chữ tràn mép
+      outlined(tx.str, x, tx.y, size, tx.color, '900');
     }
     ctx.globalAlpha = 1;
 
