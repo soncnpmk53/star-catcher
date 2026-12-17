@@ -58,3 +58,11 @@ Chuỗi (combo): cứ hứng liên tiếp 8 sao thì hệ số tăng thêm 1, t�
 - Đọc hai trang yêu cầu chưa đối chiếu: Privacy & Data, Trust & Safety.
 - Chuẩn bị cho Developer Portal: thumbnail nhiều tỉ lệ (không chứa logo hay branding), mô tả, thể loại.
 - Lấy link công khai: nén `index.html` và `game.js` thành file zip rồi upload lên itch.io (chọn "played in the browser"), hoặc dùng GitHub Pages.
+
+## Thumbnail
+
+`marketing/thumbnail.html` vẽ thumbnail ở kích thước bất kỳ:
+`marketing/thumbnail.html?w=1920&h=1080&title=1` (`title=0`: bản không chữ, `lang=vi`: tiêu đề "Hứng Sao").
+Mở trong trình duyệt → chuột phải vào ảnh → Save image as…
+
+Khi nộp game cho YouTube, chỉ nén `index.html` và `game.js`, không nén thư mục `marketing/`.

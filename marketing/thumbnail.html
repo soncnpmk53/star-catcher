@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Star Catcher thumbnail</title>
+  <style>
+    body { margin: 0; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+    canvas { display: block; max-width: 100%; height: auto; }
+    pre { display: none; }
+  </style>
+</head>
+<body>
+  <!--
+    Sinh thumbnail cho game (KHÔNG thuộc bundle của game, đừng nén vào file zip nộp YouTube).
+    Tham số: ?w=1920&h=1080&title=1&lang=en
+      title=0: bản không chữ.  lang=vi: tiêu đề "Hứng Sao".
+    Mở trong trình duyệt → chuột phải vào ảnh → Save image as…
+  -->
+  <canvas id="c"></canvas>
+  <pre id="out"></pre>
+  <script>
+  {
+    const q = new URLSearchParams(location.search);
+    const W = Math.max(64, Number(q.get('w')) || 1920);
+    const H = Math.max(64, Number(q.get('h')) || 1080);
+    const withTitle = q.get('title') !== '0';
+    const title = q.get('lang') === 'vi' ? 'Hứng Sao' : 'Star Catcher';
+    const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+
+    const c = document.getElementById('c');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+    const U = Math.min(W, H);
+    const TAU = Math.PI * 2;
+    const portrait = H > W * 1.2;
+
+    function rng(seed) {
+      return () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    const R = rng(2024);
+
+    // ---------- Hình cơ bản ----------
+    function rr(x, y, w, h, r) {
+      r = Math.min(r, w / 2, h / 2);
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.arcTo(x + w, y, x + w, y + h, r);
+      g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r);
+      g.arcTo(x, y, x + w, y, r);
+      g.closePath();
+    }
+    function circle(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+    function starPath(cx, cy, r, inner) {
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : r * inner;
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        g.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+      }
+      g.closePath();
+    }
+    function heartPath(cx, cy, s) {
+      g.beginPath();
+      g.moveTo(cx, cy + s * 0.62);
+      g.bezierCurveTo(cx - s * 1.15, cy - s * 0.05, cx - s * 0.6, cy - s * 0.95, cx, cy - s * 0.38);
+      g.bezierCurveTo(cx + s * 0.6, cy - s * 0.95, cx + s * 1.15, cy - s * 0.05, cx, cy + s * 0.62);
+      g.closePath();
+    }
+    function glowAt(x, y, r, rgb, a) {
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${rgb},${a})`);
+      gr.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    function sparkle(x, y, s, rgb, a = 1) {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = a;
+      glowAt(x, y, s * 1.4, rgb, 0.8);
+      g.fillStyle = 'rgba(255,255,255,0.95)';
+      g.beginPath();
+      g.moveTo(x, y - s);
+      g.quadraticCurveTo(x, y, x + s, y);
+      g.quadraticCurveTo(x, y, x, y + s);
+      g.quadraticCurveTo(x, y, x - s, y);
+      g.quadraticCurveTo(x, y, x, y - s);
+      g.fill();
+      g.restore();
+    }
+    function trail(x, y, r, rgb, len) {
+      const gr = g.createLinearGradient(x, y, x, y - len);
+      gr.addColorStop(0, `rgba(${rgb},0.55)`);
+      gr.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(x - r * 0.5, y);
+      g.lineTo(x, y - len);
+      g.lineTo(x + r * 0.5, y);
+      g.fill();
+    }
+
+    // ---------- Nhân vật ----------
+    function cuteStar(x, y, r, kind, rot, mood) {
+      const gold = kind === 'gold';
+      const cols = gold ? ['#ffffff', '#ffe27a', '#f59a00'] : ['#ffffff', '#c4e8ff', '#3f9ff0'];
+      const rgb = gold ? '255,200,60' : '150,215,255';
+      glowAt(x, y, r * 2.3, rgb, 0.55);
+      if (gold) {
+        g.save();
+        g.translate(x, y);
+        g.rotate(rot * 0.5);
+        g.fillStyle = 'rgba(255,225,130,0.5)';
+        for (let i = 0; i < 8; i++) {
+          g.rotate(Math.PI / 4);
+          g.beginPath();
+          g.moveTo(-r * 0.12, 0);
+          g.lineTo(0, -r * 2.3);
+          g.lineTo(r * 0.12, 0);
+          g.fill();
+        }
+        g.restore();
+      }
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      starPath(0, 0, r, 0.52);
+      const f = g.createRadialGradient(-r * 0.25, -r * 0.35, r * 0.05, 0, 0, r * 1.1);
+      f.addColorStop(0, cols[0]);
+      f.addColorStop(0.45, cols[1]);
+      f.addColorStop(1, cols[2]);
+      g.lineJoin = 'round';
+      g.lineWidth = r * 0.22;
+      g.strokeStyle = cols[2];
+      g.stroke();
+      g.fillStyle = f;
+      g.fill();
+      const ink = '#22284f';
+      g.fillStyle = ink;
+      g.strokeStyle = ink;
+      g.lineCap = 'round';
+      g.lineWidth = r * 0.07;
+      if (mood === 'happy') {
+        for (const sx of [-0.2, 0.2]) {
+          g.beginPath();
+          g.arc(sx * r, r * 0.05, r * 0.08, 1.1 * Math.PI, 1.9 * Math.PI);
+          g.stroke();
+        }
+        g.beginPath();
+        g.arc(0, r * 0.12, r * 0.13, 0.05 * Math.PI, 0.95 * Math.PI);
+        g.fill();
+      } else {
+        circle(-r * 0.2, r * 0.02, r * 0.085);
+        circle(r * 0.2, r * 0.02, r * 0.085);
+        g.fillStyle = '#fff';
+        circle(-r * 0.17, -r * 0.01, r * 0.03);
+        circle(r * 0.23, -r * 0.01, r * 0.03);
+        g.beginPath();
+        g.arc(0, r * 0.12, r * 0.1, 0.15 * Math.PI, 0.85 * Math.PI);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(255,110,150,0.6)';
+      g.beginPath(); g.ellipse(-r * 0.36, r * 0.2, r * 0.08, r * 0.05, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(r * 0.36, r * 0.2, r * 0.08, r * 0.05, 0, 0, TAU); g.fill();
+      g.restore();
+    }
+
+    function heart(x, y, r) {
+      glowAt(x, y, r * 2.2, '255,110,160', 0.5);
+      heartPath(x, y, r);
+      const f = g.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.05, x, y, r * 1.1);
+      f.addColorStop(0, '#ffe0ea');
+      f.addColorStop(0.5, '#ff7aa8');
+      f.addColorStop(1, '#e02d6c');
+      g.fillStyle = f;
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.7)';
+      g.beginPath();
+      g.ellipse(x - r * 0.38, y - r * 0.3, r * 0.16, r * 0.09, -0.7, 0, TAU);
+      g.fill();
+    }
+
+    function bomb(x, y, r, rot) {
+      glowAt(x, y, r * 2, '255,70,70', 0.35);
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      g.strokeStyle = '#d9a066';
+      g.lineWidth = r * 0.12;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(0, -r * 1.1);
+      g.quadraticCurveTo(r * 0.5, -r * 1.6, r * 0.55, -r * 1.75);
+      g.stroke();
+      const b = g.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.05, 0, 0, r);
+      b.addColorStop(0, '#767b9c');
+      b.addColorStop(0.55, '#262838');
+      b.addColorStop(1, '#0c0d15');
+      g.fillStyle = b;
+      circle(0, 0, r);
+      g.strokeStyle = 'rgba(255,90,90,0.6)';
+      g.lineWidth = r * 0.08;
+      g.beginPath();
+      g.arc(0, 0, r * 0.96, 0, TAU);
+      g.stroke();
+      g.fillStyle = '#8a8fa8';
+      rr(-r * 0.28, -r * 1.12, r * 0.56, r * 0.3, r * 0.08);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.beginPath();
+      g.ellipse(-r * 0.4, -r * 0.42, r * 0.22, r * 0.11, -0.7, 0, TAU);
+      g.fill();
+      g.strokeStyle = '#ff6b6b';
+      g.lineWidth = r * 0.1;
+      g.beginPath();
+      g.moveTo(-r * 0.5, -r * 0.1); g.lineTo(-r * 0.14, r * 0.04);
+      g.moveTo(r * 0.5, -r * 0.1); g.lineTo(r * 0.14, r * 0.04);
+      g.stroke();
+      g.fillStyle = '#ff6b6b';
+      circle(-r * 0.27, r * 0.2, r * 0.08);
+      circle(r * 0.27, r * 0.2, r * 0.08);
+      g.lineWidth = r * 0.07;
+      g.beginPath();
+      g.arc(0, r * 0.6, r * 0.18, 1.15 * Math.PI, 1.85 * Math.PI);
+      g.stroke();
+      g.restore();
+      sparkle(x + Math.cos(rot) * r * 0.55 - Math.sin(rot) * -r * 1.75, y + Math.sin(rot) * r * 0.55 + Math.cos(rot) * -r * 1.75, r * 0.45, '255,190,60');
+    }
+
+    function jar(x, bottom, w) {
+      const h = w * 1.1;
+      const bodyTop = -h * 0.82;
+      // hào quang
+      glowAt(x, bottom - h * 0.45, w * 1.8, '255,214,120', 0.5);
+      // tia sáng hắt lên
+      g.save();
+      g.translate(x, bottom - h * 0.95);
+      g.globalCompositeOperation = 'lighter';
+      for (let i = -3; i <= 3; i++) {
+        const a = -Math.PI / 2 + i * 0.22;
+        const len = U * (0.55 + (i % 2 === 0 ? 0.15 : 0));
+        const gr = g.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
+        gr.addColorStop(0, 'rgba(255,220,140,0.22)');
+        gr.addColorStop(1, 'rgba(255,220,140,0)');
+        g.fillStyle = gr;
+        g.beginPath();
+        g.moveTo(-w * 0.08, 0);
+        g.lineTo(Math.cos(a - 0.05) * len, Math.sin(a - 0.05) * len);
+        g.lineTo(Math.cos(a + 0.05) * len, Math.sin(a + 0.05) * len);
+        g.lineTo(w * 0.08, 0);
+        g.fill();
+      }
+      g.restore();
+
+      g.save();
+      g.translate(x, bottom);
+      g.rotate(-0.04);
+      g.fillStyle = 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.ellipse(0, 0, w * 0.5, w * 0.07, 0, 0, TAU);
+      g.fill();
+
+      // bên trong: ánh sáng + sao
+      g.save();
+      rr(-w / 2, bodyTop, w, -bodyTop, w * 0.26);
+      g.clip();
+      const ig = g.createRadialGradient(0, bodyTop * 0.4, 0, 0, bodyTop * 0.45, w * 0.8);
+      ig.addColorStop(0, 'rgba(255,240,170,0.95)');
+      ig.addColorStop(0.6, 'rgba(255,190,90,0.6)');
+      ig.addColorStop(1, 'rgba(255,140,80,0.35)');
+      g.fillStyle = ig;
+      g.fillRect(-w, bodyTop, w * 2, -bodyTop);
+      const JR = rng(9);
+      for (let i = 0; i < 16; i++) {
+        sparkle((JR() - 0.5) * w * 0.8, bodyTop + (-bodyTop) * (0.12 + JR() * 0.8), w * (0.03 + JR() * 0.035),
+          i % 3 === 0 ? '255,205,80' : '120,200,255', 0.9);
+      }
+      g.restore();
+
+      rr(-w / 2, bodyTop, w, -bodyTop, w * 0.26);
+      g.fillStyle = 'rgba(190,225,255,0.1)';
+      g.fill();
+      g.lineWidth = w * 0.035;
+      g.strokeStyle = 'rgba(235,245,255,0.95)';
+      g.stroke();
+      rr(-w * 0.33, -h * 0.94, w * 0.66, h * 0.15, w * 0.06);
+      g.fillStyle = 'rgba(190,225,255,0.25)';
+      g.fill();
+      g.stroke();
+      rr(-w * 0.4, -h * 0.97, w * 0.8, h * 0.07, w * 0.04);
+      g.fillStyle = '#ffb35c';
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.4)';
+      g.fillRect(-w * 0.36, -h * 0.965, w * 0.72, h * 0.018);
+      g.strokeStyle = 'rgba(255,255,255,0.65)';
+      g.lineCap = 'round';
+      g.lineWidth = w * 0.05;
+      g.beginPath();
+      g.moveTo(-w * 0.34, bodyTop + h * 0.14);
+      g.lineTo(-w * 0.34, -h * 0.3);
+      g.stroke();
+
+      // mặt vui
+      const ey = -h * 0.45, ex = w * 0.17, ink = '#2a1d50';
+      g.fillStyle = 'rgba(255,110,150,0.6)';
+      g.beginPath(); g.ellipse(-w * 0.28, ey + h * 0.11, w * 0.065, w * 0.04, 0, 0, TAU); g.fill();
+      g.beginPath(); g.ellipse(w * 0.28, ey + h * 0.11, w * 0.065, w * 0.04, 0, 0, TAU); g.fill();
+      g.strokeStyle = ink;
+      g.lineWidth = w * 0.035;
+      for (const sx of [-ex, ex]) {
+        g.beginPath();
+        g.arc(sx, ey + w * 0.02, w * 0.055, 1.1 * Math.PI, 1.9 * Math.PI);
+        g.stroke();
+      }
+      g.fillStyle = ink;
+      g.beginPath();
+      g.arc(0, ey + h * 0.07, w * 0.1, 0.05 * Math.PI, 0.95 * Math.PI);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#ff7a9a';
+      g.beginPath();
+      g.ellipse(0, ey + h * 0.07 + w * 0.065, w * 0.045, w * 0.025, 0, 0, TAU);
+      g.fill();
+      g.restore();
+      return { top: bottom - h, h };
+    }
+
+    function outlined(str, x, y, size, fill, weight = 900, maxW = W * 0.9) {
+      g.font = `${weight} ${size}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = size * 0.2;
+      g.strokeStyle = '#2a124f';
+      g.strokeText(str, x, y, maxW);
+      g.fillStyle = fill;
+      g.fillText(str, x, y, maxW);
+    }
+
+    // ---------- Nền ----------
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0a1033');
+    sky.addColorStop(0.45, '#2a1f6e');
+    sky.addColorStop(0.75, '#6a2d86');
+    sky.addColorStop(1, '#e0618a');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, H);
+    for (const [rgb, x, y] of [['106,92,255', 0.15, 0.25], ['255,106,213', 0.85, 0.35], ['63,208,255', 0.4, 0.55]]) {
+      glowAt(x * W, y * H, Math.max(W, H) * 0.55, rgb, 0.22);
+    }
+    g.fillStyle = '#fff';
+    for (let i = 0, n = Math.round((W * H) / 1400); i < n; i++) {
+      g.globalAlpha = 0.25 + R() * 0.65;
+      const s = (R() * 1.6 + 0.5) * (U / 1080);
+      g.fillRect(R() * W, R() * H * 0.85, s, s);
+    }
+    g.globalAlpha = 1;
+    for (let i = 0; i < 14; i++) sparkle(R() * W, R() * H * 0.6, U * (0.006 + R() * 0.01), '255,255,255', 0.8);
+
+    // trăng
+    const mr = U * 0.085;
+    const mx = portrait ? W * 0.8 : Math.min(W * 0.88, W / 2 + U * 0.72);
+    const my = portrait ? H * 0.06 + mr : H * 0.2;
+    glowAt(mx, my, mr * 4.5, '255,236,190', 0.35);
+    const mb = g.createRadialGradient(mx - mr * 0.3, my - mr * 0.3, mr * 0.1, mx, my, mr);
+    mb.addColorStop(0, '#fffdf0');
+    mb.addColorStop(1, '#f2d692');
+    g.fillStyle = mb;
+    circle(mx, my, mr);
+    g.fillStyle = 'rgba(190,150,90,0.28)';
+    circle(mx + mr * 0.3, my - mr * 0.2, mr * 0.2);
+    circle(mx - mr * 0.3, my + mr * 0.3, mr * 0.14);
+    circle(mx + mr * 0.1, my + mr * 0.45, mr * 0.09);
+
+    // sao băng
+    for (const [sx, sy, len] of [[0.06, 0.08, 0.3], [0.3, 0.03, 0.16]]) {
+      const x0 = sx * W, y0 = sy * H, l = U * len;
+      const gr = g.createLinearGradient(x0 + l, y0 + l * 0.4, x0, y0);
+      gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.strokeStyle = gr;
+      g.lineWidth = U * 0.006;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x0 + l, y0 + l * 0.4);
+      g.stroke();
+      sparkle(x0 + l, y0 + l * 0.4, U * 0.012, '255,255,255');
+    }
+
+    // đồi
+    function hill(baseY, amp, color, seed) {
+      const HR = rng(seed);
+      const ph = HR() * 6, f = TAU / (U * 1.6);
+      const yAt = (x) => baseY + Math.sin(x * f + ph) * amp + Math.sin(x * f * 2.3 + ph * 2) * amp * 0.4;
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(0, H);
+      for (let x = 0; x <= W + 8; x += 6) g.lineTo(x, yAt(x));
+      g.lineTo(W, H);
+      g.closePath();
+      g.fill();
+      return yAt;
+    }
+    const back = hill(H - U * 0.2, U * 0.05, '#2b1950', 3);
+    g.fillStyle = '#2b1950';
+    for (let x = U * 0.03; x < W; x += U * (0.05 + R() * 0.1)) {
+      if (R() < 0.3) continue;
+      const y = back(x), h = U * (0.04 + R() * 0.05);
+      g.beginPath();
+      g.moveTo(x - h * 0.35, y + 2);
+      g.lineTo(x, y - h);
+      g.lineTo(x + h * 0.35, y + 2);
+      g.fill();
+    }
+    const front = hill(H - U * 0.085, U * 0.03, '#150c2b', 5);
+    for (let x = U * 0.08; x < W; x += U * (0.22 + R() * 0.25)) {
+      if (Math.abs(x - W / 2) < U * 0.22) continue; // chừa chỗ cho cái lọ
+      const y = front(x) + U * 0.01, hw = U * 0.035, hh = U * 0.03;
+      glowAt(x, y - hh * 0.5, hw * 2.4, '255,200,100', 0.4);
+      g.fillStyle = '#150c2b';
+      g.fillRect(x - hw, y - hh, hw * 2, hh + 4);
+      g.beginPath();
+      g.moveTo(x - hw * 1.2, y - hh);
+      g.lineTo(x, y - hh * 2);
+      g.lineTo(x + hw * 1.2, y - hh);
+      g.fill();
+      g.fillStyle = '#ffcf6b';
+      g.fillRect(x - hw * 0.55, y - hh * 0.75, hw * 0.4, hh * 0.4);
+      g.fillRect(x + hw * 0.15, y - hh * 0.75, hw * 0.4, hh * 0.4);
+    }
+
+    // ---------- Bố cục ----------
+    const jw = portrait ? U * 0.46 : U * 0.33;
+    const jarBottom = H - U * (portrait ? 0.07 : 0.05);
+    const jarTop = jarBottom - jw * 1.1;
+    const titleSize = U * (portrait ? 0.17 : 0.15);
+    const titleY = portrait ? H * 0.2 : H * 0.15;
+    const titleBox = withTitle
+      ? { x0: W / 2 - Math.min(W * 0.46, titleSize * 3.4), x1: W / 2 + Math.min(W * 0.46, titleSize * 3.4), y0: titleY - titleSize * 0.75, y1: titleY + titleSize * 0.75 }
+      : null;
+
+    // Vật thể "đặt tay": sao vàng lớn đang rơi vào lọ, bom, tim
+    const placed = [];
+    const hero = { x: W / 2 + jw * 0.05, y: jarTop - jw * 0.42, r: U * 0.075 };
+    placed.push(hero);
+    const bombP = portrait
+      ? { x: W * 0.2, y: H * 0.42, r: U * 0.07 }
+      : { x: W / 2 - U * 0.55, y: H * 0.42, r: U * 0.065 };
+    placed.push(bombP);
+    const heartP = portrait
+      ? { x: W * 0.84, y: H * 0.5, r: U * 0.05 }
+      : { x: W / 2 + U * 0.6, y: H * 0.55, r: U * 0.045 };
+    placed.push(heartP);
+    // không để vật đặt tay tràn ra ngoài khung
+    for (const p of [bombP, heartP]) p.x = Math.min(Math.max(p.x, p.r * 2.4), W - p.r * 2.4);
+
+    // Sao xanh/vàng rải ngẫu nhiên (không đè lên tiêu đề, lọ, trăng, vật khác)
+    const stars = [];
+    const yMin = withTitle ? H * 0.02 : H * 0.03;
+    const yMax = jarTop - U * 0.02;
+    const want = Math.round(((W * H) / (U * U)) * 11);
+    for (let tries = 0; tries < 4000 && stars.length < want; tries++) {
+      const r = U * (0.028 + R() * 0.04);
+      const x = W * 0.03 + r + R() * (W * 0.94 - r * 2);
+      const y = yMin + r + R() * (yMax - yMin - r * 2);
+      if (titleBox && x > titleBox.x0 - r && x < titleBox.x1 + r && y > titleBox.y0 - r && y < titleBox.y1 + r) continue;
+      if (Math.hypot(x - mx, y - my) < mr + r * 1.8) continue;
+      if (Math.abs(x - W / 2) < jw * 0.7 && y > jarTop - jw * 0.85) continue;
+      if ([...placed, ...stars].some((p) => Math.hypot(p.x - x, p.y - y) < (p.r + r) * 1.9)) continue;
+      stars.push({ x, y, r, gold: R() < 0.22, rot: (R() - 0.5) * 0.6, happy: R() < 0.35 });
+    }
+
+    for (const s of stars) trail(s.x, s.y, s.r, s.gold ? '255,210,90' : '150,210,255', s.r * 4.5);
+    trail(hero.x, hero.y, hero.r, '255,210,90', hero.r * 5);
+    for (const s of stars) cuteStar(s.x, s.y, s.r, s.gold ? 'gold' : 'blue', s.rot, s.happy ? 'happy' : 'normal');
+    bomb(bombP.x, bombP.y, bombP.r, -0.25);
+    heart(heartP.x, heartP.y, heartP.r);
+
+    jar(W / 2, jarBottom, jw);
+
+    // tia lấp lánh quanh miệng lọ + sao vàng lớn đang được hứng
+    for (let i = 0; i < 26; i++) {
+      const a = Math.PI + R() * Math.PI;
+      const d = jw * (0.35 + R() * 0.55);
+      sparkle(W / 2 + Math.cos(a) * d, jarTop + jw * 0.05 + Math.sin(a) * d * 0.6, U * (0.008 + R() * 0.012),
+        R() < 0.5 ? '255,205,80' : '120,200,255', 0.9);
+    }
+    cuteStar(hero.x, hero.y, hero.r, 'gold', 0.12, 'happy');
+    g.save();
+    g.translate(hero.x + hero.r * 1.9, hero.y - hero.r * 0.9);
+    g.rotate(-0.12);
+    outlined('+5', 0, 0, U * 0.075, '#ffd65c', 900, U * 0.3);
+    g.restore();
+
+    // ---------- Tiêu đề ----------
+    if (withTitle) {
+      g.save();
+      g.shadowColor = 'rgba(255,190,60,0.6)';
+      g.shadowBlur = titleSize * 0.35;
+      g.font = `900 ${titleSize}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = titleSize * 0.22;
+      g.strokeStyle = '#2a124f';
+      g.strokeText(title, W / 2, titleY, W * 0.9);
+      g.restore();
+      g.font = `900 ${titleSize}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const tg = g.createLinearGradient(0, titleY - titleSize / 2, 0, titleY + titleSize / 2);
+      tg.addColorStop(0, '#fffbe0');
+      tg.addColorStop(0.5, '#ffd34d');
+      tg.addColorStop(1, '#ff8a1f');
+      g.fillStyle = tg;
+      g.fillText(title, W / 2, titleY, W * 0.9);
+      const tw = Math.min(g.measureText(title).width, W * 0.9);
+      sparkle(W / 2 - tw / 2 + titleSize * 0.2, titleY - titleSize * 0.42, titleSize * 0.18, '255,255,255');
+      sparkle(W / 2 + tw / 2 - titleSize * 0.15, titleY + titleSize * 0.3, titleSize * 0.12, '255,230,150');
+    }
+
+    // viền tối nhẹ để dồn mắt vào giữa
+    const vg = g.createRadialGradient(W / 2, H * 0.55, U * 0.45, W / 2, H * 0.55, Math.hypot(W, H) * 0.62);
+    vg.addColorStop(0, 'rgba(5,3,20,0)');
+    vg.addColorStop(1, 'rgba(5,3,20,0.45)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, W, H);
+
+    document.getElementById('out').textContent = c.toDataURL('image/png');
+    document.title = 'done';
+  }
+  </script>
+</body>
+</html>
